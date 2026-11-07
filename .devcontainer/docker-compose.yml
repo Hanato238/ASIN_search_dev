@@ -1,0 +1,102 @@
+# ASIN_search_dev
+# 共通部分（ports・seccomp・claude-home・共通プラグイン・CLAUDE.md・hook・agy 設定・共通 env・Orca/SSH）は
+# ../../.container/base.yml にある。ここは ASIN_search_dev 固有の差分だけ。
+# .devcontainer/zellij-layout.kdl を COPY するので build の context は .devcontainer（.）。
+# container_name は `llm` 関数が (Get-Item .).Name（ディレクトリ名）で参照する。
+# compose の name は英小文字しか使えないので小文字にしている。
+#
+# DB はローカル MySQL（mysql サービス）だけ。初回起動時に programms/database/DB.sql でテーブルを作る。
+# スキーマを作り直すときは `docker compose -f .devcontainer/docker-compose.yml down -v` でボリュームごと消す。
+# SP-API の鍵（LWA_APP_ID など）はここに書かず、リポジトリ直下の .env に置く（python-dotenv が読む）。
+
+name: asin_search_dev
+
+services:
+  node:
+    extends:
+      file: ../../.container/base.yml
+      service: node
+    container_name: ASIN_search_dev
+    build:
+      context: .
+      dockerfile_inline: |
+        ARG BASE_IMAGE
+        FROM $${BASE_IMAGE}
+        USER root
+
+        # Python 3.11（uv 管理）
+        ENV UV_PYTHON_INSTALL_DIR=/opt/uv-python
+        RUN uv python install 3.11 && chmod -R a+rX /opt/uv-python
+
+        # Google Cloud SDK (gcloud) - Cloud SQL / Cloud Functions / Cloud Vision
+        RUN echo "deb [signed-by=/usr/share/keyrings/cloud.google.gpg] https://packages.cloud.google.com/apt cloud-sdk main" \
+              > /etc/apt/sources.list.d/google-cloud-sdk.list \
+            && curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg \
+              | gpg --dearmor -o /usr/share/keyrings/cloud.google.gpg \
+            && apt-get update \
+            && apt-get install -y --no-install-recommends google-cloud-cli \
+            && rm -rf /var/lib/apt/lists/*
+
+        # MySQL クライアント（ローカル MySQL の確認用）
+        RUN apt-get update && apt-get install -y --no-install-recommends default-mysql-client \
+            && rm -rf /var/lib/apt/lists/*
+
+        # Tencent Cloud CLI (tccli) - Cloud Vision で検索できない CN リージョンの画像検索用
+        RUN UV_TOOL_DIR=/opt/uv-tools UV_TOOL_BIN_DIR=/usr/local/bin uv tool install --python 3.11 tccli
+
+        COPY --chown=node:node zellij-layout.kdl /home/node/.config/zellij/layouts/default.kdl
+
+        USER node
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - ..:/workspace:cached
+      - .:/workspace/.devcontainer:ro
+      - ../.mcp.json:/workspace/.mcp.json:ro
+      - ./managed-settings.json:/etc/claude-code/managed-settings.json:ro
+    environment:
+      - GITHUB_MCP_PAT=${GITHUB_MCP_PAT_ASIN_SEARCH_DEV}
+      # gh（Orca のタスク表示）も github MCP と同じ PAT を使う。
+      - GH_TOKEN=${GITHUB_MCP_PAT_ASIN_SEARCH_DEV}
+      - KEEPA_API_KEY                # keepa MCP・keepa_client.py
+      - PERPLEXITY_API_KEY           # perplexity MCP
+      - GCP_PROJECT_ID               # gcloud（非シークレット）
+      - TENCENTCLOUD_SECRET_ID       # tccli（ホストに設定すれば入る）
+      - TENCENTCLOUD_SECRET_KEY
+      # ローカル MySQL（ダミーの開発用の値）
+      - MYSQL_HOST=mysql
+      - MYSQL_PORT=3306
+      - MYSQL_USER=asin
+      - MYSQL_PASSWORD=asinpass
+      - MYSQL_DATABASE=asin_search
+
+  mysql:
+    image: mysql:8.0
+    container_name: asin-mysql-local
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE: asin_search
+      MYSQL_USER: asin
+      MYSQL_PASSWORD: asinpass
+    volumes:
+      - asin-mysql-data:/var/lib/mysql
+      - ../programms/database/DB.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    command: >
+      --character-set-server=utf8mb4
+      --collation-server=utf8mb4_unicode_ci
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-prootpass"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+# extends ではトップレベルの volumes が継承されないため必須。
+volumes:
+  claude-home:
+  gemini-home:
+  orca-home:
+  orca-remote:
+  asin-mysql-data:

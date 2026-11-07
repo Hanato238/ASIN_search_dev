@@ -1,2 +1,12 @@
 asin_search_dev_env/
 /.env
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Claude Code のマシンローカル設定・引き継ぎメモ
+.claude/settings.local.json
+.claude/handoff.md
+.claude/handoff.prev.md
