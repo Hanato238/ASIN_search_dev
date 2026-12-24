@@ -27,6 +27,9 @@
     },
     {
       "serverName": "perplexity"
+    },
+    {
+      "serverName": "agy-bridge"
     }
   ],
   "enabledMcpjsonServers": [
@@ -37,7 +40,8 @@
     "git",
     "github",
     "keepa",
-    "perplexity"
+    "perplexity",
+    "agy-bridge"
   ],
   "permissions": {
     "disableBypassPermissionsMode": "disable",
