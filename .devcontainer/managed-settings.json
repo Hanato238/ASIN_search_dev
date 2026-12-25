@@ -5,21 +5,6 @@
   "allowManagedMcpServersOnly": true,
   "allowedMcpServers": [
     {
-      "serverName": "filesystem"
-    },
-    {
-      "serverName": "memory"
-    },
-    {
-      "serverName": "sequential-thinking"
-    },
-    {
-      "serverName": "fetch"
-    },
-    {
-      "serverName": "git"
-    },
-    {
       "serverName": "github"
     },
     {
@@ -33,11 +18,6 @@
     }
   ],
   "enabledMcpjsonServers": [
-    "filesystem",
-    "memory",
-    "sequential-thinking",
-    "fetch",
-    "git",
     "github",
     "keepa",
     "perplexity",
